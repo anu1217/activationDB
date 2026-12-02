@@ -21,6 +21,15 @@ def make_plotting_errors(scoring_metric, err_measures):
 
     elif scoring_metric == "norm_rel_diff":
         measure_error = err_measures['norm_rel_diff']
+
+    elif scoring_metric == "child_ratio_vectors":
+        measure_error = np.abs(err_measures['child_ratio_vectors'] - 1)   
+
+    elif scoring_metric == "rel_diff_vectors":
+        measure_error = err_measures['rel_diff_vectors']
+
+    elif scoring_metric == "abs_diff_vectors":
+        measure_error = err_measures['abs_diff_vectors']        
     return measure_error
 
 
@@ -33,6 +42,12 @@ def make_x_label_strings(scoring_metric):
         x_label_string = r'$\mathrm{1 - Cosine\ Similarity}$'
     elif scoring_metric == "norm_rel_diff":
         x_label_string = r'$\mathrm{Norm\ Relative\ Difference}$'
+    elif scoring_metric == "child_ratio_vectors":
+        x_label_string = r'$\mathrm{Ratio\ of\ Relative\ Predicted\ Child\ Density\ to\ True\ Child\ Density}$'    
+    elif scoring_metric == "rel_diff_vectors":
+        x_label_string = r'$\mathrm{Relative\ Difference\ per\ Nuclide}$'    
+    elif scoring_metric == "abs_diff_vectors":
+        x_label_string = r'$\mathrm{Absolute\ Difference\ per\ Nuclide}$'    
     return x_label_string
 
 
@@ -42,43 +57,23 @@ def make_step_plots(plot_label,
                     title_str,
                     plot_path_name,
                     log_x=False,
+                    log_y=False,
                     step_axes=None):
     if step_axes is not None:
         plt.figure()
         plt.step(*step_axes, where='post', label=plot_label)
     if log_x:
         plt.xscale('log')
+    if log_y:
+        plt.yscale('log')    
     plt.xlabel(x_label_string)
-    plt.ylabel(y_label_string)
+    plt.ylabel(y_label_string, fontsize=8)
     plt.title(title_str)
     plt.grid(True)
     plt.tight_layout()
     plt.legend(loc='best', fontsize=5)
     plt.savefig(plot_path_name)
     plt.close()
-
-
-def calculate_per_child_child_sum_ratios(predicted_densities, true_densities,
-                                         parent_nuc, retained_child_nucs):
-    '''
-    This function calculates the child-sum ratio for each child nuclide. This ratio represents the number density of
-    the child divided by the sum of number densities over all samples for that child nuclide. It differs from the
-    calculation of the regular child-sum ratio as the denominator is the total number density of a single child and
-    not the total number density of all the nuclides.
-    '''
-    child_sum_ratios = np.ndarray((len(retained_child_nucs)), dtype=object)
-    parent_in_children_idx = retained_child_nucs.index(parent_nuc)
-    for child_nuc_idx, child_nuc in enumerate(retained_child_nucs):
-        child_response_sum_p_removed, child_rel_sample_responses_p_removed = prep_arrays_for_measures(
-            parent_nuc, [child_nuc, parent_nuc],
-            predicted_densities[:, [child_nuc_idx, parent_in_children_idx]],
-            true_densities[:, [child_nuc_idx, parent_in_children_idx]])
-        child_sum_ratios[child_nuc_idx] = create_error_measures(
-            child_response_sum_p_removed,
-            child_rel_sample_responses_p_removed)['child_sum_ratio']
-    child_sum_ratios = np.delete(child_sum_ratios, parent_in_children_idx)
-    child_sum_ratios = {"child_sum_ratio": np.column_stack(child_sum_ratios)}
-    return child_sum_ratios
 
 
 def parse_args():
@@ -160,36 +155,23 @@ def main():
         measure_error = measure_error[ecdf_valid_mask]
         ecdf_measure = ecdf(measure_error)
 
-        sample_total_true_densities = np.sum(true_densities,
-                                             axis=1)[ecdf_valid_mask]
 
-        sorted_indices = np.argsort(measure_error)
-        sorted_errors = measure_error[sorted_indices]
-        sorted_densities = sample_total_true_densities[sorted_indices]
-
-        cumulative_density_fraction = (np.cumsum(sorted_densities) /
-                                       np.sum(sample_total_true_densities))
         step_axes = [[
             ecdf_measure.cdf.quantiles, ecdf_measure.cdf.probabilities
-        ], [sorted_errors, cumulative_density_fraction]]
+        ]]
 
         x_label_string = make_x_label_strings(scoring_metric)
         y_label_strings = [
-            'Cumulative fraction of samples',
-            'Cumulative fraction of total number density'
+            'Cumulative fraction of samples'
         ]
 
         title_strs = [
-            f'{parent_nuc} {scoring_metric} Error ECDF',
-            f'{parent_nuc} {scoring_metric} Number Density-Weighted Error ECDF'
+            f'{parent_nuc} {scoring_metric} Error ECDF'
         ]
 
         plot_path_names = [
             Path(f'{plot_folder}/{parent_nuc}_{scoring_metric}_sample_ecdf.png'
-                 ),
-            Path(
-                f'{plot_folder}/{parent_nuc}_{scoring_metric}_weighted_sample_ecdf.png'
-            )
+                 )
         ]
 
         for y_label_string, title_str, plot_path_name, step_axis_list in zip(
@@ -200,6 +182,7 @@ def main():
                             title_str,
                             plot_path_name,
                             log_x=None,
+                            log_y=False,
                             step_axes=step_axis_list)
             log_x_plot_path_name = plot_path_name.with_stem(
                 plot_path_name.stem + '_log_x')
@@ -210,91 +193,53 @@ def main():
                 title_str,
                 log_x_plot_path_name,
                 log_x=True,
+                log_y=False,
                 step_axes=step_axis_list)
-
-        sorted_child_densities = true_densities[ecdf_valid_mask][
-            sorted_indices, :]
-
-        cumulative_child_density_fractions = np.divide(
-            (np.cumsum(sorted_child_densities, axis=0)),
-            (np.sum(sorted_child_densities, axis=0)),
-            out=np.full_like((np.cumsum(sorted_child_densities, axis=0)),
-                             np.nan),
-            where=(np.sum(sorted_child_densities, axis=0) != 0))
-
-        # This section plots the number-density weighted ECDF for each child nuclide against the four error metrics
-
-        plt.figure()
-        for child_nuc_idx, child_nuc in enumerate(retained_child_nucs):
-
-            plt.step(sorted_errors,
-                     cumulative_child_density_fractions[:, child_nuc_idx],
-                     where='post',
-                     label=child_nuc)
-        make_step_plots(
-            f'{scoring_metric} Child Number-Density Weighted ECDF with Sample-Level Error',
-            x_label_string,
-            'Cumulative fraction of total child number density',
-            f'{parent_nuc} {scoring_metric} Child Number Density-Weighted ECDF',
-            f'{plot_folder}/{parent_nuc}_{scoring_metric}_all_children_weighted_ecdf.png',
-            log_x=True,
-            step_axes=None)
-
-        # This section plots the number-density weighted ECDF for each child nuclide using the child-specific \
-        # child-sum ratio for the x-axis. Only the child-sum ratio is plotted as the norm_abs_diff and norm_rel_diff \
-        # would always be 0, and the cosine_similarity would always be 1.
-
-        if scoring_metric == "child_sum_ratio":
-            child_sum_ratios = calculate_per_child_child_sum_ratios(
-                predicted_densities, true_densities, parent_nuc,
-                retained_child_nucs)
-
-            child_measure_error = make_plotting_errors(scoring_metric,
-                                                       child_sum_ratios)
-
-            child_ecdf_valid_mask = np.isfinite(child_measure_error)
-
+            
+        secondary_metric_dict = {"child_sum_ratio" : "child_ratio_vectors",
+                                "norm_rel_diff" : "rel_diff_vectors",
+                                "norm_abs_diff" : "abs_diff_vectors"}
+        high_error = np.quantile(measure_error, 0.95)
+        print(f'{scoring_metric} : {high_error}')
+        if scoring_metric not in secondary_metric_dict:    
+            continue
+        else:
+            secondary_metric = secondary_metric_dict[scoring_metric]
+            error_vectors = make_plotting_errors(secondary_metric, err_measures)
+            high_error_indices = [high_error_index for high_error_index, error in enumerate(measure_error) if error > high_error]
+            np.random.seed(42)
+            high_error_indices = np.random.choice(high_error_indices, 20, replace=False)
+            high_error_vectors = error_vectors[high_error_indices]
             true_densities_p_removed = np.delete(
-                true_densities, retained_child_nucs.index(parent_nuc), axis=1)
-
-            child_retained_nucs = retained_child_nucs.copy()
-            child_retained_nucs.pop(retained_child_nucs.index(parent_nuc))
-
+                            true_densities, retained_child_nucs.index(parent_nuc), axis=1)
+            high_error_sample_densities = true_densities_p_removed[high_error_indices]
+            
+            high_error_finite_cols_only = np.any(np.isfinite(high_error_sample_densities), axis=0)
+            high_error_sample_densities = high_error_sample_densities[:,high_error_finite_cols_only]
+            high_error_vectors = high_error_vectors[:,high_error_finite_cols_only]
             plt.figure()
-
-            for child_nuc_idx, child_nuc in enumerate(child_retained_nucs):
-
-                child_valid_mask = child_ecdf_valid_mask[:, child_nuc_idx]
-
-                child_valid_errors = child_measure_error[child_valid_mask,
-                                                         child_nuc_idx]
-                child_valid_densities = true_densities_p_removed[
-                    child_valid_mask, child_nuc_idx]
-
-                child_sorted_indices = np.argsort(child_valid_errors)
-
-                child_sorted_errors = child_valid_errors[child_sorted_indices]
-                child_sorted_densities = child_valid_densities[
-                    child_sorted_indices]
-
-                child_cumulative_density_fractions = np.divide(
-                    np.cumsum(child_sorted_densities),
-                    np.sum(child_sorted_densities),
-                    out=np.full_like(np.cumsum(child_sorted_densities),
-                                     np.nan),
-                    where=np.sum(child_sorted_densities) != 0)
-
-                plt.step(child_sorted_errors,
-                         child_cumulative_density_fractions,
-                         where='post',
-                         label=child_nuc)
+            for high_error_idx, high_error_vector in enumerate(high_error_vectors):
+                sorted_high_error_indices = np.argsort(high_error_vector)
+                sorted_high_errors = high_error_vector[sorted_high_error_indices]
+                high_error_density_vector = high_error_sample_densities[high_error_idx]
+                sample_total_true_high_error_densities = np.sum(high_error_density_vector)
+                sorted_high_error_densities = high_error_density_vector[sorted_high_error_indices]
+                cumulative_high_error_density_fraction = (np.cumsum(sorted_high_error_densities) / (sample_total_true_high_error_densities))
+                
+                high_error_step_axes = [sorted_high_errors, cumulative_high_error_density_fraction]
+                high_error_x_label_string = make_x_label_strings(secondary_metric)
+                high_error_y_label_string = 'Cumulative fraction of number density for samples with high norm_rel_diff error'
+                high_error_title_str = f'{parent_nuc} {secondary_metric} Number-Density Weighted ECDF'
+                high_error_log_xy_plot_path_name = Path(f'{plot_folder}/{parent_nuc}_{secondary_metric}_high_error_samples_weighted_ecdf_log_xy.png')
+                plt.step(*high_error_step_axes, where='post', label=f'{high_error_idx} high_error_weighted_ecdf')
             make_step_plots(
-                f'{scoring_metric} Child Number-Density Weighted ECDF with Error Calculated Per Nuclide',
-                x_label_string + ' Calculated Per Child',
-                'Cumulative fraction of total number density per child',
-                f'{parent_nuc} {scoring_metric} Child Number Density-Weighted ECDF Using Per-Child Error',
-                f'{plot_folder}/{parent_nuc}_{scoring_metric}_all_children_weighted_ecdf_per_child_error.png',
+                None,
+                high_error_x_label_string,
+                high_error_y_label_string,
+                high_error_title_str,
+                high_error_log_xy_plot_path_name,
                 log_x=True,
+                log_y=True,
                 step_axes=None)
 
 

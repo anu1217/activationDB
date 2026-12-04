@@ -26,10 +26,10 @@ def make_plotting_errors(scoring_metric, err_measures):
         measure_error = np.abs(err_measures['child_ratio_vectors'] - 1)   
 
     elif scoring_metric == "rel_diff_vectors":
-        measure_error = err_measures['rel_diff_vectors']
+        measure_error = np.abs(err_measures['rel_diff_vectors'])
 
     elif scoring_metric == "abs_diff_vectors":
-        measure_error = err_measures['abs_diff_vectors']        
+        measure_error = np.abs(err_measures['abs_diff_vectors'])
     return measure_error
 
 
@@ -213,9 +213,6 @@ def main():
                             true_densities, retained_child_nucs.index(parent_nuc), axis=1)
             high_error_true_densities = true_densities_p_removed[high_error_indices]
 
-            high_error_finite_cols_only = np.any(np.isfinite(high_error_vectors), axis=0)
-            high_error_true_densities = high_error_true_densities[:,high_error_finite_cols_only]
-            high_error_vectors = high_error_vectors[:,high_error_finite_cols_only]
             assert high_error_true_densities.shape[1] == high_error_vectors.shape[1]
             plt.figure()
             for high_error_idx, high_error_vector in enumerate(high_error_vectors):

@@ -212,9 +212,11 @@ def main():
             true_densities_p_removed = np.delete(
                             true_densities, retained_child_nucs.index(parent_nuc), axis=1)
             high_error_true_densities = true_densities_p_removed[high_error_indices]
+
             high_error_finite_cols_only = np.any(np.isfinite(high_error_vectors), axis=0)
             high_error_true_densities = high_error_true_densities[:,high_error_finite_cols_only]
             high_error_vectors = high_error_vectors[:,high_error_finite_cols_only]
+            assert high_error_true_densities.shape[1] == high_error_vectors.shape[1]
             plt.figure()
             for high_error_idx, high_error_vector in enumerate(high_error_vectors):
                 sorted_high_error_indices = np.argsort(high_error_vector)

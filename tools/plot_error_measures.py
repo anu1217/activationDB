@@ -141,7 +141,6 @@ def main():
         retained_child_nucs = [
             child_nucs[nonzero_idx] for nonzero_idx in nonzero_child_indices
         ]
-
         parent_nuc = parent_nuc.replace(":", "-")
         response_sum_p_removed, rel_sample_responses_p_removed = prep_arrays_for_measures(
             parent_nuc, retained_child_nucs, predicted_densities,
@@ -212,16 +211,15 @@ def main():
             high_error_vectors = error_vectors[high_error_indices]
             true_densities_p_removed = np.delete(
                             true_densities, retained_child_nucs.index(parent_nuc), axis=1)
-            high_error_sample_densities = true_densities_p_removed[high_error_indices]
-            
-            high_error_finite_cols_only = np.any(np.isfinite(high_error_sample_densities), axis=0)
-            high_error_sample_densities = high_error_sample_densities[:,high_error_finite_cols_only]
+            high_error_true_densities = true_densities_p_removed[high_error_indices]
+            high_error_finite_cols_only = np.any(np.isfinite(high_error_vectors), axis=0)
+            high_error_true_densities = high_error_true_densities[:,high_error_finite_cols_only]
             high_error_vectors = high_error_vectors[:,high_error_finite_cols_only]
             plt.figure()
             for high_error_idx, high_error_vector in enumerate(high_error_vectors):
                 sorted_high_error_indices = np.argsort(high_error_vector)
                 sorted_high_errors = high_error_vector[sorted_high_error_indices]
-                high_error_density_vector = high_error_sample_densities[high_error_idx]
+                high_error_density_vector = high_error_true_densities[high_error_idx]
                 sample_total_true_high_error_densities = np.sum(high_error_density_vector)
                 sorted_high_error_densities = high_error_density_vector[sorted_high_error_indices]
                 cumulative_high_error_density_fraction = (np.cumsum(sorted_high_error_densities) / (sample_total_true_high_error_densities))

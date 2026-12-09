@@ -261,7 +261,7 @@ def main():
                 plot_sec_nan_count = np.count_nonzero(np.isnan(high_error_vectors))
                 plot_sec_nan_fraction = plot_sec_nan_count / high_error_vectors.size
 
-                print(f'{secondary_metric}, {threshold_label}: {plot_sec_nan_count} NaN values '
+                print(f'{secondary_metric}, {threshold_label}: {plot_sec_nan_count} NaN values in Plotting '
                     f'({plot_sec_nan_fraction:.4%} of total)')
                 high_error_true_densities = true_densities_p_removed[high_error_indices]
 

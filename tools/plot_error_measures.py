@@ -30,6 +30,9 @@ def make_plotting_errors(scoring_metric, err_measures):
 
     elif scoring_metric == "abs_diff_vectors":
         measure_error = np.abs(err_measures['abs_diff_vectors'])
+
+    elif scoring_metric == "abs_diff_cos_errors":
+        measure_error = np.abs(err_measures['abs_diff_cos_errors'])    
     return measure_error
 
 
@@ -48,6 +51,8 @@ def make_x_label_strings(scoring_metric):
         x_label_string = r'$\mathrm{Relative\ Difference\ per\ Nuclide}$'    
     elif scoring_metric == "abs_diff_vectors":
         x_label_string = r'$\mathrm{Absolute\ Difference\ per\ Nuclide}$'    
+    elif scoring_metric == "abs_diff_cos_errors":
+        x_label_string = r'$\mathrm{Absolute\ Difference\ / Cosine\ Similarity\  per\ Nuclide}'    
     return x_label_string
 
 
@@ -149,10 +154,13 @@ def main():
                                              rel_sample_responses_p_removed)
 
         measure_error = make_plotting_errors(scoring_metric, err_measures)
-
+        nan_count = np.count_nonzero(np.isnan(err_measures[scoring_metric]))
+        nan_fraction = nan_count / (err_measures[scoring_metric]).size
+        print(f'{scoring_metric}: {nan_count} NaN values '
+        f'({nan_fraction:.4%})')
         ecdf_valid_mask = np.isfinite(measure_error)
-        measure_error = measure_error[ecdf_valid_mask]
-        ecdf_measure = ecdf(measure_error)
+        #measure_error = measure_error[ecdf_valid_mask] # leads to incorrect indexing
+        ecdf_measure = ecdf(measure_error[ecdf_valid_mask])
 
 
         step_axes = [[
@@ -196,48 +204,112 @@ def main():
                 step_axes=step_axis_list)
             
         secondary_metric_dict = {"child_sum_ratio" : "child_ratio_vectors",
-                                "norm_rel_diff" : "rel_diff_vectors",
-                                "norm_abs_diff" : "abs_diff_vectors"}
-        high_error = np.quantile(measure_error, 0.95)
-        print(f'{scoring_metric} : {high_error}')
-        if scoring_metric not in secondary_metric_dict:    
+                                 "norm_rel_diff" : "rel_diff_vectors",
+                                 "norm_abs_diff" : "abs_diff_vectors"}
+
+        finite_measure_error = measure_error[ecdf_valid_mask]
+        mean_error = np.mean(finite_measure_error)
+        std_error = np.std(finite_measure_error)
+
+        print(f'{scoring_metric} : mean = {mean_error}, std = {std_error}')
+
+        if scoring_metric not in secondary_metric_dict:
             continue
         else:
             secondary_metric = secondary_metric_dict[scoring_metric]
             error_vectors = make_plotting_errors(secondary_metric, err_measures)
-            high_error_indices = [high_error_index for high_error_index, error in enumerate(measure_error) if error > high_error]
-            np.random.seed(42)
-            high_error_indices = np.random.choice(high_error_indices, 20, replace=False)
-            high_error_vectors = error_vectors[high_error_indices]
+            sec_nan_count = np.count_nonzero(np.isnan(error_vectors))
+            sec_nan_fraction = sec_nan_count / error_vectors.size
+
+            print(f'{secondary_metric}, {threshold_label}: {sec_nan_count} NaN values '
+                f'({sec_nan_fraction:.4%} of total)')
+
             true_densities_p_removed = np.delete(
                             true_densities, retained_child_nucs.index(parent_nuc), axis=1)
-            high_error_true_densities = true_densities_p_removed[high_error_indices]
 
-            assert high_error_true_densities.shape[1] == high_error_vectors.shape[1]
-            plt.figure()
-            for high_error_idx, high_error_vector in enumerate(high_error_vectors):
-                sorted_high_error_indices = np.argsort(high_error_vector)
-                sorted_high_errors = high_error_vector[sorted_high_error_indices]
-                high_error_density_vector = high_error_true_densities[high_error_idx]
-                sample_total_true_high_error_densities = np.sum(high_error_density_vector)
-                sorted_high_error_densities = high_error_density_vector[sorted_high_error_indices]
-                cumulative_high_error_density_fraction = (np.cumsum(sorted_high_error_densities) / (sample_total_true_high_error_densities))
-                
-                high_error_step_axes = [sorted_high_errors, cumulative_high_error_density_fraction]
-                high_error_x_label_string = make_x_label_strings(secondary_metric)
-                high_error_y_label_string = 'Cumulative fraction of number density for samples with high norm_rel_diff error'
-                high_error_title_str = f'{parent_nuc} {secondary_metric} Number-Density Weighted ECDF'
-                high_error_log_xy_plot_path_name = Path(f'{plot_folder}/{parent_nuc}_{secondary_metric}_high_error_samples_weighted_ecdf_log_xy.png')
-                plt.step(*high_error_step_axes, where='post', label=f'{high_error_idx} high_error_weighted_ecdf')
-            make_step_plots(
-                None,
-                high_error_x_label_string,
-                high_error_y_label_string,
-                high_error_title_str,
-                high_error_log_xy_plot_path_name,
-                log_x=True,
-                log_y=True,
-                step_axes=None)
+            for threshold_type in ['95_percentile', '1_sigma', '2_sigma']:
+
+                if threshold_type == '95_percentile':
+                    high_error = np.quantile(finite_measure_error, 0.95)
+                    threshold_label = '95_percentile'
+                elif threshold_type == '1_sigma':
+                    high_error = mean_error + std_error
+                    threshold_label = '1_sigma'
+                elif threshold_type == '2_sigma':
+                    high_error = mean_error + 2 * std_error
+                    threshold_label = '2_sigma'
+
+                high_error_indices = np.where(
+                    ecdf_valid_mask & (measure_error > high_error)
+                )[0]
+
+                print(f'{scoring_metric}, {threshold_label}: '
+                    f'{len(high_error_indices)} samples '
+                    f'({len(high_error_indices) / len(finite_measure_error):.2%})')
+
+                if len(high_error_indices) == 0:
+                    continue
+
+                np.random.seed(42)
+                high_error_indices = np.random.choice(
+                    high_error_indices,
+                    min(20, len(high_error_indices)),
+                    replace=False
+                )
+
+                high_error_vectors = error_vectors[high_error_indices]
+                plot_sec_nan_count = np.count_nonzero(np.isnan(high_error_vectors))
+                plot_sec_nan_fraction = plot_sec_nan_count / high_error_vectors.size
+
+                print(f'{secondary_metric}, {threshold_label}: {plot_sec_nan_count} NaN values '
+                    f'({plot_sec_nan_fraction:.4%} of total)')
+                high_error_true_densities = true_densities_p_removed[high_error_indices]
+
+                assert high_error_true_densities.shape[1] == high_error_vectors.shape[1]
+
+                plt.figure()
+                for high_error_idx, high_error_vector in enumerate(high_error_vectors):
+                    sorted_high_error_indices = np.argsort(high_error_vector)
+                    sorted_high_errors = high_error_vector[sorted_high_error_indices]
+                    high_error_density_vector = high_error_true_densities[high_error_idx]
+                    sample_total_true_high_error_densities = np.sum(high_error_density_vector)
+                    sorted_high_error_densities = high_error_density_vector[sorted_high_error_indices]
+                    cumulative_high_error_density_fraction = (
+                        np.cumsum(sorted_high_error_densities) /
+                        sample_total_true_high_error_densities
+                    )
+
+                    high_error_step_axes = [
+                        sorted_high_errors,
+                        cumulative_high_error_density_fraction
+                    ]
+                    high_error_x_label_string = make_x_label_strings(secondary_metric)
+                    high_error_y_label_string = (
+                        f'Cumulative fraction of number density for samples '
+                        f'with high {scoring_metric} error'
+                    )
+                    high_error_title_str = (
+                        f'{parent_nuc} {secondary_metric} '
+                        f'{threshold_label} Number-Density Weighted ECDF'
+                    )
+                    high_error_log_xy_plot_path_name = Path(
+                        f'{plot_folder}/{parent_nuc}_{secondary_metric}_'
+                        f'{threshold_label}_high_error_samples_weighted_ecdf_log_xy.png'
+                    )
+
+                    plt.step(*high_error_step_axes, where='post',
+                             label=f'{high_error_idx} high_error_weighted_ecdf')
+
+                make_step_plots(
+                    None,
+                    high_error_x_label_string,
+                    high_error_y_label_string,
+                    high_error_title_str,
+                    high_error_log_xy_plot_path_name,
+                    log_x=True,
+                    log_y=True,
+                    step_axes=None
+                )
 
 
 if __name__ == "__main__":

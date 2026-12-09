@@ -312,6 +312,7 @@ def main():
 
     np.savez_compressed(
         f"{parent_nuc}_knn_{scoring_metric}_test_results.npz",
+        X_test=X_test,
         Y_test=Y_test,
         Y_pred=Y_pred,
         nonzero_child_indices=nonzero_child_indices,

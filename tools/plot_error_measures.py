@@ -221,7 +221,7 @@ def main():
             sec_nan_count = np.count_nonzero(np.isnan(error_vectors))
             sec_nan_fraction = sec_nan_count / error_vectors.size
 
-            print(f'{secondary_metric}, {threshold_label}: {sec_nan_count} NaN values '
+            print(f'{secondary_metric}: {sec_nan_count} NaN values '
                 f'({sec_nan_fraction:.4%} of total)')
 
             true_densities_p_removed = np.delete(

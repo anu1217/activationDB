@@ -142,6 +142,7 @@ def main():
             true_densities = np.array(data['Y_test'])
             predicted_densities = np.array(data['Y_pred'])
             nonzero_child_indices = data['nonzero_child_indices']
+            X_ref = np.array(data['X_test'])
         child_nucs = inputs['child_nucs']
         retained_child_nucs = [
             child_nucs[nonzero_idx] for nonzero_idx in nonzero_child_indices
@@ -152,9 +153,9 @@ def main():
             true_densities)
         err_measures = create_error_measures(response_sum_p_removed,
                                              rel_sample_responses_p_removed)
-
+    
         measure_error = make_plotting_errors(scoring_metric, err_measures)
-        nan_count = np.count_nonzero(np.isnan(err_measures[scoring_metric]))
+        nan_count = np.count_nonzero(~np.isfinite(err_measures[scoring_metric]))
         nan_fraction = nan_count / (err_measures[scoring_metric]).size
         print(f'{scoring_metric}: {nan_count} NaN values '
         f'({nan_fraction:.4%})')
@@ -211,14 +212,12 @@ def main():
         mean_error = np.mean(finite_measure_error)
         std_error = np.std(finite_measure_error)
 
-        print(f'{scoring_metric} : mean = {mean_error}, std = {std_error}')
-
         if scoring_metric not in secondary_metric_dict:
             continue
         else:
             secondary_metric = secondary_metric_dict[scoring_metric]
             error_vectors = make_plotting_errors(secondary_metric, err_measures)
-            sec_nan_count = np.count_nonzero(np.isnan(error_vectors))
+            sec_nan_count = np.count_nonzero(~np.isfinite(error_vectors))
             sec_nan_fraction = sec_nan_count / error_vectors.size
 
             print(f'{secondary_metric}: {sec_nan_count} NaN values '
@@ -243,7 +242,7 @@ def main():
                     ecdf_valid_mask & (measure_error > high_error)
                 )[0]
 
-                print(f'{scoring_metric}, {threshold_label}: '
+                print(f'{scoring_metric}, {threshold_label} > with high error threshold {high_error}: '
                     f'{len(high_error_indices)} samples '
                     f'({len(high_error_indices) / len(finite_measure_error):.2%})')
 
@@ -256,7 +255,35 @@ def main():
                     min(20, len(high_error_indices)),
                     replace=False
                 )
+                
+                high_error_X = X_ref[high_error_indices]
+                high_error_measure_errors = measure_error[high_error_indices]
+                input_list = ['t_irr', 'avg_flux_mag']
+                for feature_name in input_list:
 
+                    plt.figure()
+                    plt.scatter(
+                        high_error_X[:, input_list.index(feature_name)],
+                        high_error_measure_errors
+                    )
+
+                    plt.xlabel(feature_name)
+                    plt.ylabel(f'{scoring_metric} Error')
+                    plt.title(
+                        f'{parent_nuc} {scoring_metric} Error vs {feature_name} '
+                        f'({threshold_label})'
+                    )
+                    plt.grid(True)
+                    plt.tight_layout()
+
+                    plot_path_name = Path(
+                        f'{plot_folder}/{parent_nuc}_{scoring_metric}_'
+                        f'{threshold_label}_high_error_vs_{feature_name}.png'
+                    )
+
+                    plt.savefig(plot_path_name)
+                    plt.close()
+                
                 high_error_vectors = error_vectors[high_error_indices]
                 plot_sec_nan_count = np.count_nonzero(np.isnan(high_error_vectors))
                 plot_sec_nan_fraction = plot_sec_nan_count / high_error_vectors.size
@@ -269,11 +296,23 @@ def main():
 
                 plt.figure()
                 for high_error_idx, high_error_vector in enumerate(high_error_vectors):
-                    sorted_high_error_indices = np.argsort(high_error_vector)
-                    sorted_high_errors = high_error_vector[sorted_high_error_indices]
                     high_error_density_vector = high_error_true_densities[high_error_idx]
-                    sample_total_true_high_error_densities = np.sum(high_error_density_vector)
-                    sorted_high_error_densities = high_error_density_vector[sorted_high_error_indices]
+                    finite_vector_mask = np.isfinite(high_error_vector)
+
+                    finite_high_error_vector = high_error_vector[finite_vector_mask]
+                    finite_high_error_density_vector = high_error_density_vector[finite_vector_mask]
+
+                    if finite_high_error_vector.size == 0:
+                        continue
+
+                    sorted_high_error_indices = np.argsort(finite_high_error_vector)
+                    sorted_high_errors = finite_high_error_vector[sorted_high_error_indices]
+                    sorted_high_error_densities = finite_high_error_density_vector[sorted_high_error_indices]
+                    sample_total_true_high_error_densities = np.sum(sorted_high_error_densities)
+
+                    if sample_total_true_high_error_densities == 0:
+                        continue
+
                     cumulative_high_error_density_fraction = (
                         np.cumsum(sorted_high_error_densities) /
                         sample_total_true_high_error_densities

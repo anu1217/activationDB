@@ -25,42 +25,43 @@ import numpy as np
 from calculate_nuclide_error import prep_arrays_for_measures, create_error_measures
 from sklearn.metrics import make_scorer
 
-def score_measure_A(y_true, y_pred, parent_nuc, child_nucs):
-    L_ref, L_test, arr_ref, arr_test = prep_arrays_for_measures(
+def score_child_sum_ratio(y_true, y_pred, parent_nuc, child_nucs):
+    response_sum, rel_sample_responses= prep_arrays_for_measures(
         parent_nuc, child_nucs, y_pred, y_true
     )
-    measure_A, _, _, _ = create_error_measures(
-        L_ref, L_test, arr_ref, arr_test
-    )
-    return -np.nanmean(np.abs(measure_A - 1))
 
-def score_measure_B(y_true, y_pred, parent_nuc, child_nucs):
-    L_ref, L_test, arr_ref, arr_test = prep_arrays_for_measures(
+    err_measures = create_error_measures(
+        response_sum, rel_sample_responses
+    )
+    return -np.nanmean(np.abs(err_measures['child_sum_ratio'] - 1))
+
+def score_norm_abs_diff(y_true, y_pred, parent_nuc, child_nucs):
+    response_sum, rel_sample_responses= prep_arrays_for_measures(
         parent_nuc, child_nucs, y_pred, y_true
     )
-    _, measure_B, _, _ = create_error_measures(
-        L_ref, L_test, arr_ref, arr_test
+    err_measures = create_error_measures(
+        response_sum, rel_sample_responses
     )
-    return -np.nanmean(measure_B)
+    return -np.nanmean(err_measures['norm_abs_diff'])
 
 
-def score_measure_C(y_true, y_pred, parent_nuc, child_nucs):
-    L_ref, L_test, arr_ref, arr_test = prep_arrays_for_measures(
+def score_cosine_similarity(y_true, y_pred, parent_nuc, child_nucs):
+    response_sum, rel_sample_responses= prep_arrays_for_measures(
         parent_nuc, child_nucs, y_pred, y_true
     )
-    _, _, measure_C, _ = create_error_measures(
-        L_ref, L_test, arr_ref, arr_test
+    err_measures = create_error_measures(
+        response_sum, rel_sample_responses
     )
-    return np.nanmean(measure_C)
+    return np.nanmean(err_measures['cosine_similarity'])
 
-def score_measure_D(y_true, y_pred, parent_nuc, child_nucs):
-    L_ref, L_test, arr_ref, arr_test = prep_arrays_for_measures(
+def score_norm_rel_diff(y_true, y_pred, parent_nuc, child_nucs):
+    response_sum, rel_sample_responses= prep_arrays_for_measures(
         parent_nuc, child_nucs, y_pred, y_true
     )
-    _, _, _, measure_D = create_error_measures(
-        L_ref, L_test, arr_ref, arr_test
+    err_measures = create_error_measures(
+        response_sum, rel_sample_responses
     )
-    return -np.nanmean(measure_D)
+    return -np.nanmean(err_measures['norm_rel_diff'])
 
 def optimize_estimator_hyperparams(X_train, Y_train, scoring_metric, parent_nuc, retained_child_nucs):
 
@@ -80,40 +81,40 @@ def optimize_estimator_hyperparams(X_train, Y_train, scoring_metric, parent_nuc,
         "regressor__p": [1, 2],
     }
 
-    if scoring_metric == "measure_A":
+    if scoring_metric == "child_sum_ratio":
         scoring_dict = {
-        "measure_A": make_scorer(
-        score_measure_A,
+        "child_sum_ratio": make_scorer(
+        score_child_sum_ratio,
         greater_is_better=True,
         parent_nuc=parent_nuc,
         child_nucs=retained_child_nucs
         )
         }
 
-    elif scoring_metric == "measure_B":
+    elif scoring_metric == "norm_abs_diff":
         scoring_dict = {
-        "measure_B": make_scorer(
-            score_measure_B,
+        "norm_abs_diff": make_scorer(
+            score_norm_abs_diff,
             greater_is_better=True,
             parent_nuc=parent_nuc,
             child_nucs=retained_child_nucs
         )
         }
 
-    elif scoring_metric == "measure_C":
+    elif scoring_metric == "cosine_similarity":
         scoring_dict = {
-        "measure_C": make_scorer(
-            score_measure_C,
+        "cosine_similarity": make_scorer(
+            score_cosine_similarity,
             greater_is_better=True,
             parent_nuc=parent_nuc,
             child_nucs=retained_child_nucs
         )
         }
 
-    elif scoring_metric == "measure_D":
+    elif scoring_metric == "norm_rel_diff":
         scoring_dict = {
-        "measure_D": make_scorer(
-            score_measure_D,
+        "norm_rel_diff": make_scorer(
+            score_norm_rel_diff,
             greater_is_better=True,
             parent_nuc=parent_nuc,
             child_nucs=retained_child_nucs
@@ -176,7 +177,7 @@ def parse_args():
                         type=str,
                         required=True,
                         help="Type of scoring metric used for the grid search, one of" \
-                        "measure_A, measure_B, measure_C, or measure_D")
+                        "child_sum_ratio, norm_abs_diff, cosine_similarity, or norm_rel_diff")
 
     args = parser.parse_args()
 

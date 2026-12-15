@@ -300,8 +300,7 @@ def main():
                     finite_vector_mask = np.isfinite(high_error_vector)
 
                     finite_high_error_vector = high_error_vector[finite_vector_mask]
-                    finite_high_error_density_vector = high_error_density_vector[finite_vector_mask]
-
+                    finite_high_error_density_vector = high_error_density_vector[finite_vector_mask] 
                     if finite_high_error_vector.size == 0:
                         continue
 
